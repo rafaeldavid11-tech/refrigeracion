@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Análisis de Refrigerante - Dr. Rafael Gómez</title>
+    <!-- PyScript estable para máxima compatibilidad móvil -->
+    <link rel="stylesheet" href="https://pyscript.net/releases/2024.1.1/core.css">
+    <script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
+    <style>
+        :root { --primary: #003366; --accent: #0056b3; --bg: #f0f4f8; --white: #ffffff; }
+        body { font-family: -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--bg); margin: 0; padding: 10px; color: #333; }
+
+        /* Pantalla de carga crítica para móviles */
+        #loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--white); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; }
+        .spinner { border: 5px solid #f3f3f3; border-top: 5px solid var(--primary); border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .container { max-width: 500px; margin: auto; background: var(--white); padding: 20px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); box-sizing: border-box; }
+        .header { text-align: center; border-bottom: 3px solid var(--primary); margin-bottom: 20px; padding-bottom: 10px; }
+        h1 { font-size: 20px; color: var(--primary); margin: 0; text-transform: uppercase; }
+        .sub { font-size: 13px; color: #555; margin: 3px 0; font-weight: 500; }
+        .author { font-size: 12px; font-style: italic; color: #777; margin-top: 5px; }
+
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; font-size: 13px; margin-bottom: 5px; color: #444; }
+        select, input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; box-sizing: border-box; background: #fafafa; }
+        input:focus { border-color: var(--accent); outline: none; background: #fff; }
+
+        .btn-main { background: var(--primary); color: white; border: none; padding: 15px; width: 100%; border-radius: 10px; font-weight: bold; font-size: 16px; margin-top: 10px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+        .btn-reset { background: #e53e3e; color: white; border: none; padding: 10px; width: 100%; border-radius: 8px; font-size: 13px; margin-top: 10px; opacity: 0.9; }
+
+        .table-scroll { overflow-x: auto; margin-top: 25px; border-radius: 10px; border: 1px solid #eee; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 550px; }
+        th { background: var(--primary); color: white; padding: 12px 8px; font-weight: 600; text-align: center; }
+        td { padding: 10px 8px; border-bottom: 1px solid #eee; text-align: center; background: #fff; }
+
+        .analysis-box { background: #eef6ff; padding: 15px; border-radius: 10px; margin-top: 20px; border-left: 5px solid var(--accent); }
+        .analysis-title { font-weight: bold; font-size: 14px; margin-bottom: 8px; color: var(--primary); }
+        .metric { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 14px; }
+        .val { font-weight: bold; color: #000; }
+
+        .footer { font-size: 10px; color: #aaa; text-align: center; margin-top: 20px; line-height: 1.4; }
+    </style>
+</head>
+<body>
+
+<div id="loading-overlay">
+    <div class="spinner"></div>
+    <p style="margin-top:20px; font-weight: bold; color: #333;">Inicializando CoolProp...</p>
+    <p style="font-size:12px; color: #777;">La primera carga toma ~15 segundos</p>
+</div>
+
+<div class="container">
+    <div class="header">
+        <h1>Análisis de Refrigerante</h1>
+        <p class="sub">Refrigeración y Acond. de Aire</p>
+        <p class="sub">Ingeniería Mecánica</p>
+        <p class="author">Por: I.M. Rafael David Gómez MSc. PhD</p>
+    </div>
+
+    <div class="form-group">
+        <label>Fluido Refrigerante</label>
+        <select id="refrigerante">
+            <option value="R134a">R134a</option>
+            <option value="R410A">R410A</option>
+            <option value="R32">R32</option>
+            <option value="R404A">R404A</option>
+            <option value="R290">R290 (Propano)</option>
+            <option value="R717">R717 (NH3)</option>
+            <option value="R744">R744 (CO2)</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label>Entrada de Propiedades</label>
+        <select id="opcion" onchange="updateL()">
+            <option value="a">T [°C] y Calidad [x]</option>
+            <option value="b">T [°C] y Entropía [s]</option>
+            <option value="c">P [PSIg] y Calidad [x]</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label id="l1">Temperatura [°C]</label>
+        <input type="number" id="v1" step="any" inputmode="decimal" placeholder="Ej: 45">
+    </div>
+
+    <div class="form-group">
+        <label id="l2">Calidad [0-1]</label>
+        <input type="number" id="v2" step="any" inputmode="decimal" placeholder="Ej: 1.0">
+    </div>
+
+    <button class="btn-main" py-click="calcular">CALCULAR Y AGREGAR</button>
+    <button class="btn-reset" py-click="reset_data">REINICIAR ANÁLISIS</button>
+
+    <div id="log" style="color:red; font-size:12px; text-align:center; margin-top:10px;"></div>
+
+    <div class="table-scroll" id="tabla-html"></div>
+
+    <div class="analysis-box" id="analisis-box">
+        <div class="analysis-title">Análisis de Compresión</div>
+        <p style="font-size:12px; color:#666; margin:0;">Ingrese al menos 2 estados (Succión y Descarga).</p>
+    </div>
+
+    <div class="footer">
+        Ingeniería Mecánica - Termodinámica Aplicada<br>
+        Usa CoolProp vía PyScript (WebAssembly)
+    </div>
+</div>
+
+<py-config>
+    packages = ["CoolProp"]
+</py-config>
+
+<script type="py">
+from CoolProp.CoolProp import PropsSI
+from pyscript import document, window
+
+# Quitar pantalla de carga
+document.getElementById("loading-overlay").style.display = "none"
+
+hist = []
+P_ATM = 101325
+
+def calcular(event):
+    ref = document.getElementById("refrigerante").value
+    op = document.getElementById("opcion").value
+    log = document.getElementById("log")
+    log.innerHTML = ""
+
+    try:
+        val1 = float(document.getElementById("v1").value)
+        val2 = float(document.getElementById("v2").value)
+
+        if op == 'a': 
+            p1, v1_p, p2, v2_p = 'T', val1 + 273.15, 'Q', val2
+        elif op == 'b':
+            p1, v1_p, p2, v2_p = 'T', val1 + 273.15, 'S', val2
+        else:
+            p1, v1_p, p2, v2_p = 'P', (val1 * 6894.76) + P_ATM, 'Q', val2
+
+        T_final = PropsSI('T', p1, v1_p, p2, v2_p, ref) - 273.15
+        P_final = PropsSI('P', p1, v1_p, p2, v2_p, ref)
+        H_final = PropsSI('H', p1, v1_p, p2, v2_p, ref) / 1000
+        S_final = PropsSI('S', p1, v1_p, p2, v2_p, ref) / 1000
+
+        try:
+            Q_val = PropsSI('Q', p1, v1_p, p2, v2_p, ref)
+            q_str = f"{Q_val:.2f}"
+        except:
+            q_str = "N/A"
+
+        hist.append({
+            "T": T_final, "Pkpa": P_final/1000, "Ppa": P_final,
+            "Ppsi": (P_final-P_ATM)/6894.76, "h": H_final, "s": S_final, "q": q_str
+        })
+
+        render_ui(ref)
+
+    except Exception as e:
+        log.innerHTML = "Error: Propiedades fuera de rango."
+
+def render_ui(ref):
+    # Tabla
+    html = "<table><thead><tr><th>#</th><th>T [°C]</th><th>kPa</th><th>PSIg</th><th>h [kJ/kg]</th><th>s [kJ/kgK]</th><th>x</th></tr></thead><tbody>"
+    for i, e in enumerate(hist, 1):
+        html += f"<tr><td><b>{i}</b></td><td>{e['T']:.1f}</td><td>{e['Pkpa']:.1f}</td><td>{e['Ppsi']:.1f}</td><td>{e['h']:.1f}</td><td>{e['s']:.3f}</td><td>{e['q']}</td></tr>"
+    document.getElementById("tabla-html").innerHTML = html + "</tbody></table>"
+
+    # Análisis de Compresión
+    if len(hist) >= 2:
+        e1, e2 = hist[-2], hist[-1]
+        rc = e2['Ppa'] / e1['Ppa']
+        wc = abs(e2['h'] - e1['h'])
+
+        analysis_html = f'''
+        <div class="analysis-title">Análisis de Compresión (#{len(hist)-1} → #{len(hist)})</div>
+        <div class="metric">Relación de Compresión (r<sub>p</sub>): <span class="val">{rc:.3f}</span></div>
+        <div class="metric">Trabajo de Compresión (w<sub>c</sub>): <span class="val">{wc:.2f} kJ/kg</span></div>
+        '''
+        document.getElementById("analisis-box").innerHTML = analysis_html
+
+def reset_data(event):
+    global hist
+    hist = []
+    document.getElementById("tabla-html").innerHTML = ""
+    document.getElementById("analisis-box").innerHTML = '<div class="analysis-title">Análisis de Compresión</div><p style="font-size:12px; color:#666; margin:0;">Ingrese al menos 2 estados.</p>'
+    document.getElementById("log").innerHTML = "Historial reiniciado."
+
+def updateL():
+    op = document.getElementById("opcion").value
+    l1 = document.getElementById("l1")
+    l2 = document.getElementById("l2")
+    if op == 'a': 
+        l1.innerText = "Temperatura [°C]"; l2.innerText = "Calidad [0-1]"
+    elif op == 'b': 
+        l1.innerText = "Temperatura [°C]"; l2.innerText = "Entropía [J/kg·K]"
+    else: 
+        l1.innerText = "Presión [PSIg]"; l2.innerText = "Calidad [0-1]"
+</script>
+
+<script>
+    // Corrección inicial de etiquetas
+    window.onload = function() {
+        document.getElementById("l1").innerText = "Temperatura [°C]";
+        document.getElementById("l2").innerText = "Calidad [0-1]";
+    };
+</script>
+
+</body>
+</html>
